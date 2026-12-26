@@ -1,6 +1,7 @@
 // Audit-only: lets the browser preview render the file transfer view with sample messages.
 export * from '../../node_modules/@tauri-apps/api/core.js';
 import { backendCommands } from './mock-backend';
+import { emitBackendEvent } from './mock-tauri-event';
 
 const now = Date.now();
 const chat = [
@@ -31,6 +32,7 @@ export async function invoke(cmd: string, _args?: unknown): Promise<unknown> {
     const { tag, ids } = _args as { tag: string; ids: number[] };
     const selected = new Set(ids);
     tagItems.set(tag, (tagItems.get(tag) ?? []).filter(item => !selected.has(item.id)));
+    emitBackendEvent('clipboard-changed', null);
     return null;
   }
   if (backendCommands[cmd]) return backendCommands[cmd]((_args ?? {}) as Record<string, unknown>);

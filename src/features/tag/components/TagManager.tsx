@@ -56,7 +56,7 @@ export default function TagManager({ t, theme, privacyProtection, primaryPasteKe
             return 'grid';
         }
     });
-    const [isDeleting, setIsDeleting] = useState(false);
+    const [isDeleting, setDeletingState] = useState(false);
     const [deleteConfirmation, setDeleteConfirmation] = useState<{ show: boolean, tagName: string | null }>({ show: false, tagName: null });
     const [itemDeleteConfirmation, setItemDeleteConfirmation] = useState<number | 'selection' | null>(null);
     const [deleteFailed, setDeleteFailed] = useState(false);
@@ -138,8 +138,12 @@ export default function TagManager({ t, theme, privacyProtection, primaryPasteKe
         return () => observer.disconnect();
     }, []);
 
-    const isDeletingRef = useRef(isDeleting);
-    isDeletingRef.current = isDeleting;
+    // Native commands can emit clipboard-changed before React renders the busy state.
+    const isDeletingRef = useRef(false);
+    const setIsDeleting = (busy: boolean) => {
+        isDeletingRef.current = busy;
+        setDeletingState(busy);
+    };
     // Latest refresh logic for the long-lived listeners below.
     const refreshFromEventRef = useRef(() => {});
     refreshFromEventRef.current = () => {
@@ -273,7 +277,6 @@ export default function TagManager({ t, theme, privacyProtection, primaryPasteKe
         if (itemDeleteConfirmation === 'selection' && !selectedIds.length) return;
 
         // Both commands emit clipboard-changed. Refresh this panel once after the command.
-        isDeletingRef.current = true;
         setIsDeleting(true);
         setDeleteFailed(false);
         try {
@@ -406,10 +409,12 @@ export default function TagManager({ t, theme, privacyProtection, primaryPasteKe
     const canCreateTag = normalizedTagSearch.length > 0
         && !tags.some(tag => tag.name.toLowerCase() === normalizedTagSearch);
 
-    const sortedItems = [...tagItems].sort((a, b) => {
-        if (sortBy === 'count') return (b.use_count || 0) - (a.use_count || 0);
-        return (b.sort_at || b.timestamp) - (a.sort_at || a.timestamp);
-    });
+    const sortedItems = useMemo(() => {
+        return [...tagItems].sort((a, b) => {
+            if (sortBy === 'count') return (b.use_count || 0) - (a.use_count || 0);
+            return (b.sort_at || b.timestamp) - (a.sort_at || a.timestamp);
+        });
+    }, [tagItems, sortBy]);
 
     const formatItemDate = (timestamp: number) => {
         const date = new Date(timestamp);
@@ -505,6 +510,8 @@ export default function TagManager({ t, theme, privacyProtection, primaryPasteKe
                                             onChange={(e) => setNewTagName(e.target.value)}
                                             autoFocus
                                             onKeyDown={async (e) => {
+                                                // Enter / Esc while an IME is composing belong to the IME.
+                                                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                                                 if (e.key === "Enter") {
                                                     await handleRenameTag(tag.name);
                                                 } else if (e.key === "Escape") {
